@@ -73,7 +73,7 @@ window.allLevels = [
     ],
     [
         "electroman_adventures",
-	    "Electroman Adventures",
+	    "Electromanadv",
 	    "level_13",
 	    ["RobTop", "Waterflame"]
     ],
@@ -131,65 +131,38 @@ window.allLevels = [
 	    "level_22",
 	    ["RobTop", "MDK"]
     ],
-	[
-        "the_challenge",
-	    "The Challenge",
-	    "level_67",
-	    ["RobTop", "idk"]
-    ],/*
-    [
-        "every_end",
-	    "Every End",
-	    "level_99",
-	    ["MindCap", "Dimrain47"]
-    ],
-    [
-        "bloodbath",
-	    "Bloodbath",
-	    "level_100",
-	    ["Riot", "Dimrain47"]
-    ],
-    [
-        "the_nightmare",
-	    "The Nightmare",
-	    "level_5703070",
-	    ["Jax", "Step"]
-    ],
-    [
-        "override",
-	    "Override",
-	    "level_137409445",
-	    ["Nightcat", "DJ-Nate"]
-    ],
-    [
-        "disco_dinosaur",
-	    "Disco Dinosaur",
-	    "level_137677336",
-	    ["kmr", "DJ-Nate"]
-    ],
-    [
-        "the_dark_star",
-	    "The Dark Star",
-	    "level_116489424",
-	    ["Torrenware", "MidiGuyDP"]
-    ],
-    [
-        "nine_circles",
-	    "Nine Circles",
-	    "level_4284013",
-	    ["Zobros", "Rukkus"]
-    ],
-    [
-        "sunshine",
-	    "Sunshine",
-	    "level_56199846",
-	    ["Unzor", "DjHoneyb"]
-    ],
-    [
-        "stereo_madness",
-	    "Test Level",
-	    "level_23",
-	    ["rohanis0000", "Forever Bound"]
-    ]
-	*/
 ]
+const songMetadata = (key, title, fileName, artist) => [
+    key,
+    title,
+    null,
+    [null, artist],
+    fileName,
+    false
+];
+
+window.allLevels[22] = songMetadata("explorers", "Explorers", "Explorers", "Hinkik");
+window.allLevels[23] = songMetadata("the_seven_seas", "The Seven Seas", "The7Seas", "F-777");
+window.allLevels[24] = songMetadata("viking_arena", "Viking Arena", "VikingArena", "Waterflame");
+window.allLevels[25] = songMetadata("airborne_robots", "Airborne Robots", "AirborneRobots", "F-777");
+window.allLevels[26] = [
+    "the_challenge",
+    "Secret",
+    "level_67",
+    ["RobTop", "RobTop"],
+    "DJRubRub",
+    false
+];
+window.allLevels[27] = songMetadata("payload", "Payload", "Payload", "Dex Arson");
+window.allLevels[28] = songMetadata("beast_mode", "Beast Mode", "BeastMode", "Dex Arson");
+window.allLevels[29] = songMetadata("machina", "Machina", "Machina", "Dex Arson");
+window.allLevels[30] = songMetadata("years", "Years", "Years", "Dex Arson");
+window.allLevels[31] = songMetadata("frontlines", "Frontlines", "ElectroFrontlines", "Dex Arson");
+window.allLevels[32] = songMetadata("space_pirates", "Space Pirates", "SpacePirates", "Waterflame");
+window.allLevels[33] = songMetadata("striker", "Striker", "Striker", "Waterflame");
+window.allLevels[34] = songMetadata("embers", "Embers", "Embers", "Dex Arson");
+window.allLevels[35] = songMetadata("round_1", "Round 1", "Round1", "Dex Arson");
+window.allLevels[36] = songMetadata("monster_dance_off", "Monster Dance Off", "MonsterDanceOff", "F-777");
+window.allLevels[37] = songMetadata("press_start", "Press Start", "PressStart", "MDK");
+window.allLevels[38] = songMetadata("nock_em", "Nock Em", "NockEm", "Bossfight");
+window.allLevels[39] = songMetadata("power_trip", "Power Trip", "PowerTrip", "Boom Kitty");

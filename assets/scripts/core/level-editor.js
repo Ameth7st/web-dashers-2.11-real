@@ -297,19 +297,17 @@ class LevelEditor {
     this._deselectBtn = this.add.image(0, 150, "GJ_GameSheet03", "GJ_deSelBtn2_001.png").setInteractive().setScale(1);
 
     this._editorLayerSelector = this.add.container(-75, 275);
-    this._editorLayerFirstBtn = this.add.image(-90, 0, "GJ_GameSheet03", "GJ_arrow_02_001.png").setInteractive().setScale(0.45).setAlpha(0.5);
-    this._editorLayerPrevBtn = this.add.image(-55, 0, "GJ_GameSheet03", "GJ_arrow_03_001.png").setInteractive().setScale(0.55);
-    this._editorLayerNextBtn = this.add.image(55, 0, "GJ_GameSheet03", "GJ_arrow_03_001.png").setInteractive().setFlipX(true).setScale(0.55);
-    this._editorLayerLastBtn = this.add.image(90, 0, "GJ_GameSheet03", "GJ_arrow_02_001.png").setInteractive().setFlipX(true).setScale(0.45).setAlpha(0.5);
+    this._editorLayerFirstBtn = this.add.image(-70, -18, "GJ_GameSheet03", "GJ_arrow_02_001.png").setInteractive().setScale(0.5).setAlpha(0.5);
+    this._editorLayerPrevBtn = this.add.image(-25, -18, "GJ_GameSheet03", "GJ_arrow_03_001.png").setInteractive().setScale(0.65);
+    this._editorLayerNextBtn = this.add.image(95, -18, "GJ_GameSheet03", "GJ_arrow_03_001.png").setInteractive().setFlipX(true).setScale(0.65);
     this._editorLayerInputBg = this.add.graphics();
-    this._editorLayerInputText = this.add.bitmapText(0, 0, "bigFont", "All", 25).setOrigin(0.5).setTint(0xffffff);
+    this._editorLayerInputText = this.add.bitmapText(30, -18, "bigFont", "All", 34).setOrigin(0.5).setTint(0xffffff);
     this._editorLayerSelector.add([
         this._editorLayerInputBg,
         this._editorLayerInputText,
         this._editorLayerFirstBtn,
         this._editorLayerPrevBtn,
         this._editorLayerNextBtn,
-        this._editorLayerLastBtn
     ]);
 
     this._sideButtons.add([this._copyPasteBtn, this._editGroupBtn, this._editObjectBtn, this._deselectBtn, this._editorLayerSelector]);
@@ -342,7 +340,6 @@ class LevelEditor {
     this._makeBouncyButton(this._editorLayerFirstBtn, 0.42, () => this._setEditorActiveLayerIndex(0));
     this._makeBouncyButton(this._editorLayerPrevBtn, 0.55, () => this._setEditorActiveLayerIndex((this._editorActiveLayerIndex || 0) - 1));
     this._makeBouncyButton(this._editorLayerNextBtn, 0.55, () => this._setEditorActiveLayerIndex((this._editorActiveLayerIndex || 0) + 1));
-    this._makeBouncyButton(this._editorLayerLastBtn, 0.42, () => this._setEditorActiveLayerIndex((this._getEditorLayerOptions ? this._getEditorLayerOptions() : (this._editorLayerOptions || [null, 0])).length - 1));
     this._refreshEditorLayerSelectorVisual();
 
     this._zoomButtons = this.add.container(48, screenHeight / 2 - 20).setScrollFactor(0).setDepth(1000);
@@ -1860,7 +1857,7 @@ class LevelEditor {
         }
     }
 
-    if (objectDef.type === solidType || objectDef.type === hazardType) {
+    if (objectDef.disableAutoOverlay !== true && (objectDef.type === solidType || objectDef.type === hazardType)) {
         const overlayFrame = frameName.replace("_001.png", "_2_001.png");
 
         if (this._getTextureRefForFrameThingy(overlayFrame)) {
@@ -1984,13 +1981,19 @@ class LevelEditor {
 
     const OBJECT_CATEGORIES = [
         { id: "blocks",  icon: "tab1", types: ["solid", "soliddeco", "dblock"] },
-        { id: "slopes",  icon: "tab6", types: ["slope"] },
-        { id: "hazards", icon: "tab2", types: ["hazard", "spike"] },
-        { id: "orbs",    icon: "tab3", types: ["ring", "pad", "portal", "speed", "coin"] },
-        { id: "pixel",   icon: "tab7", types: ["pixel"] },
-        { id: "particle", icon: "tab8", types: ["particle"] },
-        { id: "deco",    icon: "tab4", types: ["deco"] },
-        { id: "triggers",icon: "tab5", types: ["trigger"] },
+        { id: "outlineblocks",  icon: "tab2", types: ["outline"], locked: true },
+        { id: "slopes",  icon: "tab3", types: ["slope"] },
+        { id: "hazards", icon: "tab4", types: ["hazard", "spike"] },
+        { id: "3d", icon: "tab5", types: ["3dobj"] },
+        { id: "orbs",    icon: "tab6", types: ["ring", "pad", "portal", "speed", "coin"] },
+        { id: "animated",   icon: "tab7", types: ["animatedobj", "particletrig"] },
+        { id: "pixel",   icon: "tab8", types: ["pixel"] },
+        { id: "pickup",   icon: "tab9", types: ["coin", "pickup"], locked: true },
+        { id: "particle", icon: "tab10", types: ["particle"] },
+        { id: "deco",    icon: "tab11", types: ["deco"] },
+        { id: "saws",   icon: "tab12", types: ["saws", "sawdeco", "audioobj"], locked: true },
+        { id: "triggers",icon: "tab13", types: ["trigger"] },
+        { id: "custom",   icon: "tab14", types: ["none"], locked: true },
     ];
 
     this._gridContainer = this.add.container(0, 0);
@@ -2003,22 +2006,27 @@ class LevelEditor {
     if (this._editorTab === "build") {
         this._categoryContainer = this.add.container(screenWidth / 2, screenHeight - 218);
         this._toolbox.add(this._categoryContainer);
-        const catSpacing = 85;
+        const catSpacing = 68.5; //if this gets set to 67, im deleting the entire file.
         const catStartX = -((OBJECT_CATEGORIES.length - 1) * catSpacing) / 2;
         OBJECT_CATEGORIES.forEach((cat, i) => {
             const isSelected = this._currentBuildCategory === cat.id;
-            const btn = this.add.image(catStartX + (i * catSpacing), 0, cat.icon).setInteractive().setScale(0.12).setTint(isSelected ? 0x888888 : 0xffffff).setAlpha(isSelected ? 1 : 0.33);
+            const btn = this.add.image(catStartX + (i * catSpacing), 0, cat.icon).setScale(0.12).setTint(isSelected ? 0x888888 : 0xffffff).setAlpha(isSelected ? 1 : 0.38);
             this._categoryContainer.add(btn);
-            this._makeBouncyButton(btn, 0.12, () => {
-                this._currentBuildCategory = cat.id;
-                this._editorPage = 0;
-                this._buildObjectGrid();
-            });
+            if (cat.locked) {
+                this._applyLockedGray(btn);
+            } else {
+                btn.setInteractive();
+                this._makeBouncyButton(btn, 0.12, () => {
+                    this._currentBuildCategory = cat.id;
+                    this._editorPage = 0;
+                    this._buildObjectGrid();
+                });
+            }
         });
         const activeCatDef = OBJECT_CATEGORIES.find(c => c.id === this._currentBuildCategory);
         const matchesCategory = (catDef, rawDef) => {
             if (!catDef || !rawDef) return false;
-            if ((catDef.types || []).includes(rawDef.type)) return true;
+            if ((catDef.types || []).includes(rawDef.type) || (catDef.types || []).includes(rawDef.subtype)) return true;
             if (catDef.id !== "slopes") return false;
 
             const framesToCheck = [];
@@ -5606,7 +5614,7 @@ class LevelEditor {
     if (this._editorLayerInputText?.setText) this._editorLayerInputText.setText(value === null ? "All" : String(value));
     if (this._editorLayerInputBg) {
       this._editorLayerInputBg.clear();
-      this._editorLayerInputBg.fillStyle(0x000000, 0.4);
+      this._editorLayerInputBg.fillStyle(0x000000, 0);
       this._editorLayerInputBg.fillRoundedRect(-30, -22, 60, 43, 10);
     }
   }
@@ -8529,11 +8537,17 @@ class LevelEditor {
         songCategory = "custom";
     }
 
-    let normalIndex = 0;
     const activeSongId = this._editorPendingSongId ?? currentLevel?.songId ?? -1;
+    const selectableNormalSongs = () => (window.allLevels || [])
+        .map((song, songId) => ({ song, songId }))
+        .filter(({ song }) => song);
+    let normalIndex = 0;
 
     if (activeSongId < 0) {
-        normalIndex = Math.max(0, Math.abs(activeSongId) - 1);
+        const activeNormalSongId = Math.abs(activeSongId) - 1;
+        const activeNormalIndex = selectableNormalSongs()
+            .findIndex(({ songId }) => songId === activeNormalSongId);
+        normalIndex = Math.max(0, activeNormalIndex);
     }
 
     let customInput = activeSongId > 0 ? String(activeSongId) : "";
@@ -8722,7 +8736,7 @@ class LevelEditor {
             songText.setAlpha(1);
             songText.clearTint();
 
-            const songs = window.allLevels || [];
+            const songs = selectableNormalSongs();
 
             if (!songs.length) {
                 setSongText("No normal songs loaded");
@@ -8731,10 +8745,10 @@ class LevelEditor {
 
             normalIndex = Phaser.Math.Wrap(normalIndex, 0, songs.length);
 
-            const song = songs[normalIndex];
-            const title = song?.[1] || `Song ${normalIndex + 1}`;
+            const { song, songId } = songs[normalIndex];
+            const title = song[1] || `Song ${songId + 1}`;
 
-            setSongText(`${String(normalIndex + 1).padStart(2, "0")}: ${title}`);
+            setSongText(`${String(songId + 1).padStart(2, "0")}: ${title}`);
         } else {
             const customPlaceholderVisible = !customFocused && !customInput;
 
@@ -8755,15 +8769,15 @@ class LevelEditor {
     };
 
     const commitNormalSongDraft = () => {
-        const songs = window.allLevels || [];
+        const songs = selectableNormalSongs();
         if (!songs.length) return;
 
         normalIndex = Phaser.Math.Wrap(normalIndex, 0, songs.length);
 
-        const song = songs[normalIndex];
-        const title = song?.[1] || `Song ${normalIndex + 1}`;
+        const { song, songId } = songs[normalIndex];
+        const title = song[1] || `Song ${songId + 1}`;
 
-        this._setEditorSongDraft(-(normalIndex + 1), title);
+        this._setEditorSongDraft(-(songId + 1), title);
     };
 
     const commitCustomSongDraft = () => {
@@ -8775,7 +8789,7 @@ class LevelEditor {
     };
 
     this._makeBouncyButton(prevSong, 1.2, () => {
-        const songs = window.allLevels || [];
+        const songs = selectableNormalSongs();
         if (!songs.length) return;
 
         normalIndex = Phaser.Math.Wrap(normalIndex - 1, 0, songs.length);
@@ -8784,7 +8798,7 @@ class LevelEditor {
     });
 
     this._makeBouncyButton(nextSong, 1.2, () => {
-        const songs = window.allLevels || [];
+        const songs = selectableNormalSongs();
         if (!songs.length) return;
 
         normalIndex = Phaser.Math.Wrap(normalIndex + 1, 0, songs.length);

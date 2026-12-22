@@ -64,6 +64,7 @@ class Collider {
 const ldm_object = new Set([
   503,505,504,1888,1887,1012,1013,1011,1886,1762,1763,1761,1269,1760,1270,1271,1274,1272,1273,1764,1765,1766,1767,1769,1292,1758,1291,1293,1759,1051,1058,1060,1752,1050,1052,1059,1061
 ]);
+const synchronizedAnimationStartObjectIds = new Set([1516, 1050, 1051, 1052]);
  
 function _decodeTextObjectString(value) {
   if (value === undefined || value === null) return "";
@@ -627,11 +628,60 @@ const flyPortal = "fly";
 const cubePortal = "cube";
 const portalWaveType = "portal_wave";
 const portalUfoType = "portal_ufo";
+const secondaryAnimationScaleExceptions = new Set([1516, 1591, 1593, 1857, 1698, 1697, 1614, 1699, 1856, 1850, 1854, 1855, 2630, 2629, 2694, 4300]);
 const allObjects = window.allobjects();
 for (const [objId, objectDef] of Object.entries(allObjects || {})) {
   if (!objectDef || typeof objectDef !== "object") continue;
   const animFrames = objectDef.animFrames;
-  if (Array.isArray(animFrames) && animFrames.length && objectDef.frame && !/_color_/.test(objectDef.frame)
+  const animationFrameMatch = typeof objectDef.frame === "string"
+    ? objectDef.frame.match(/^frame-(\d+)$/i)
+    : null;
+  let animationFrameIndex = null;
+  if (animationFrameMatch) {
+    const requestedFrame = Number(animationFrameMatch[1]);
+    animationFrameIndex = requestedFrame - 1;
+    const animationFrames = Array.isArray(animFrames?.[0]) ? animFrames[0] : animFrames;
+    const selectedFrame = animationFrameIndex >= 0 ? animationFrames?.[animationFrameIndex] : null;
+    if (typeof selectedFrame === "string") {
+      objectDef.frame = selectedFrame;
+    } else {
+      console.warn(`Object ${objId} references missing animation frame ${requestedFrame}`);
+      if (typeof animationFrames?.[0] === "string") objectDef.frame = animationFrames[0];
+    }
+  }
+  const hasAnimationGroups = Array.isArray(animFrames)
+    && animFrames.length
+    && animFrames.every(group => Array.isArray(group) && group.length);
+  if (hasAnimationGroups) {
+    objectDef.animFrames = animFrames[0].slice();
+    objectDef.children = (objectDef.children || []).filter(child => {
+      const frame = child && child.frame;
+      return typeof frame !== "string"
+        || !animFrames.some(group => group.includes(frame));
+    });
+    for (const [groupIndex, group] of animFrames.slice(1).entries()) {
+      const selectedGroupFrame = animationFrameIndex === null ? null : group[animationFrameIndex];
+      if (animationFrameIndex !== null && typeof selectedGroupFrame !== "string") {
+        console.warn(`Object ${objId} animation group ${groupIndex + 2} has no frame ${animationFrameIndex + 1}`);
+      }
+      const childDef = {
+        frame: typeof selectedGroupFrame === "string" ? selectedGroupFrame : group[group.length - 1],
+        localDy: 0,
+        z: objectDef.secondaryAnimAbove ? 1 : -1,
+        animFrames: group.slice(),
+        animInterval: objectDef.animInterval,
+        detailColor: groupIndex === 0,
+        Cant_Color: groupIndex > 0
+      };
+      if (!secondaryAnimationScaleExceptions.has(Number(objId))) {
+        childDef.visualScale = 2;
+      }
+      if (groupIndex === 0 && group.every(frame => /_color_\d+\.png$/.test(frame))) {
+        childDef.tint = 65280;
+      }
+      objectDef.children.push(childDef);
+    }
+  } else if (Array.isArray(animFrames) && animFrames.length && objectDef.frame && !/_color_/.test(objectDef.frame)
     && animFrames.every(f => /_color_\d+\.png$/.test(f))) {
     const basePrefix = objectDef.frame.replace(/_\d+\.png$/, "");
     const colorPrefix = animFrames[0].replace(/_color_\d+\.png$/, "");
@@ -794,7 +844,7 @@ function calculateSongOffsetForX(targetX, startSpeedKey = 0, sourceObjects = nul
 
 window.calculateGeometryDashSongOffsetForX = calculateSongOffsetForX;
 
-const objsWithGlow = [1, 2, 3, 4, 6, 7, 83, 84, 1332, 67, 8, 39, 103, 392, 35, 36, 40, 140, 141, 62, 65, 66, 68, 195, 196, 1022, 1594, 91, 122, 116, 118, 117, 119, 121, 162,];
+const objsWithGlow = [1, 2, 3, 4, 6, 7, 83, 84, 1332, 67, 8, 39, 103, 392, 35, 36, 40, 140, 141, 62, 65, 66, 68, 195, 196, 1022, 1594, 91, 122, 116, 118, 117, 119, 121, 162, 208, 212, 213, 207,];
 for (let obj of objsWithGlow) {
   if (allObjects[obj]) {
     allObjects[obj].glow = true;
@@ -1170,6 +1220,124 @@ window.LevelObject = class LevelObject {
     debris.once("complete", () => debris.destroy());
     debris.explode(count);
     return debris;
+  }
+
+  _spawnFireballParticleEffect(levelObj, linkedObjectId, colorChannel, primaryColorChannel = 0, colorHsv = null) {
+    const scene = this._scene;
+    if (!scene || window.enableParticles === false || window.enableLDM || window.isEditor || scene._editorPlaytestActive) return null;
+
+    const worldX = levelObj.x * 2;
+    const baseY = b(levelObj.y * 2);
+    const resolveTints = () => {
+      const colorManager = scene._colorManager;
+      if (!colorManager) return { secondary: 0xffffff, primary: 0xffffff };
+      const getChannelTint = (channel, hsv) => {
+        if (!(Number(channel) > 0)) return 0xffffff;
+        const tint = colorManager.getHex(Number(channel));
+        return hsv ? this._applyObjectHsv(tint, hsv) : tint;
+      };
+      const primary = getChannelTint(primaryColorChannel, colorHsv?.primary);
+      let secondary;
+      if (Number(colorChannel) === 1012
+        && Number(primaryColorChannel) > 0
+        && Number(primaryColorChannel) !== Number(colorChannel)) {
+        secondary = this._lighterHex(colorManager.getHex(Number(primaryColorChannel)));
+        if (colorHsv?.secondary) secondary = this._applyObjectHsv(secondary, colorHsv.secondary);
+      } else {
+        secondary = getChannelTint(colorChannel, colorHsv?.secondary);
+      }
+      return { secondary, primary };
+    };
+    const emitter = scene.add.particles(worldX, baseY, "GJ_WebSheet", {
+      frame: "square.png",
+      lifespan: { min: 200, max: 600 },
+      speed: 0,
+      gravityX: 0,
+      gravityY: 0,
+      frequency: 10,
+      maxAliveParticles: 40,
+      alpha: 0,
+      emitZone: {
+        type: "random",
+        source: new Phaser.Geom.Rectangle(-8, -8, 16, 16)
+      },
+      emitCallback: particle => {
+        const rotation = emitter.rotation || 0;
+        const cosine = Math.cos(rotation);
+        const sine = Math.sin(rotation);
+        const spawnX = emitter.x + particle.x * cosine - particle.y * sine;
+        const spawnY = emitter.y + particle.x * sine + particle.y * cosine;
+        const startSize = 3 + Math.random() * 4;
+        const endSize = Math.max(0, Math.random() * 2 - 1);
+        const startScale = startSize / 8;
+        const endScale = endSize / 8;
+        const { secondary, primary } = resolveTints();
+        const particleSprite = scene.add.image(spawnX, spawnY, "GJ_WebSheet", "square.png");
+        particleSprite.setDepth(14).setBlendMode(Phaser.BlendModes.ADD).setTint(secondary).setScale(startScale).setRotation(0);
+        particleSprite._eeLayer = 2;
+        particleSprite._eeWorldX = spawnX;
+        particleSprite._eeBaseY = spawnY;
+        particleSprite._eeZDepth = 14;
+        particleSprite._eeOrigAlpha = 1;
+        particleSprite._eeDontFade = true;
+        particleSprite._eeDontEnter = true;
+        this._addToSection(particleSprite);
+
+        const tweenState = { progress: 0 };
+        let particleTween;
+        particleTween = scene.tweens.add({
+          targets: tweenState,
+          progress: 1,
+          duration: particle.life,
+          onUpdate: () => {
+            const progress = tweenState.progress;
+            const red = Math.round(((secondary >> 16 & 0xff) * (1 - progress)) + ((primary >> 16 & 0xff) * progress));
+            const green = Math.round(((secondary >> 8 & 0xff) * (1 - progress)) + ((primary >> 8 & 0xff) * progress));
+            const blue = Math.round(((secondary & 0xff) * (1 - progress)) + ((primary & 0xff) * progress));
+            particleSprite
+              .setTint((red << 16) | (green << 8) | blue)
+              .setScale(startScale + (endScale - startScale) * progress);
+          },
+          onComplete: () => {
+            this._fireballParticleTweens?.delete(particleTween);
+            particleSprite.destroy();
+          }
+        });
+        (this._fireballParticleTweens ||= new Set()).add(particleTween);
+      }
+    });
+
+    emitter.setDepth(14);
+    emitter._eeLayer = 2;
+    emitter._eeWorldX = worldX;
+    emitter._eeBaseY = baseY;
+    this._addToSection(emitter);
+    (this._cullableEmitters ||= []).push(emitter);
+
+    const groups = this._getLevelObjectGroupIds(levelObj);
+    if (groups.length) {
+      emitter._eeGroups = groups;
+      emitter._origWorldX = worldX;
+      emitter._origBaseY = baseY;
+      emitter._eeMoveBaseWorldX = worldX;
+      emitter._eeMoveBaseBaseY = baseY;
+      emitter._eeInitialWorldX = worldX;
+      emitter._eeInitialBaseY = baseY;
+      emitter._eeInitialRotationRad = 0;
+      for (const groupId of groups) {
+        if (!this._groupSprites[groupId]) this._groupSprites[groupId] = [];
+        this._groupSprites[groupId].push(emitter);
+      }
+      this._groupLayoutVersion = (this._groupLayoutVersion || 0) + 1;
+    }
+
+    if (Number.isInteger(linkedObjectId)) {
+      emitter._eeObjectId = linkedObjectId;
+      if (!this.objectSprites[linkedObjectId]) this.objectSprites[linkedObjectId] = [];
+      this.objectSprites[linkedObjectId].push(emitter);
+    }
+
+    return emitter;
   }
 
   _resetremovedobjects() {
@@ -2212,8 +2380,10 @@ window.LevelObject = class LevelObject {
     }
     let totalRotation = (sprite.getData("gjBaseRotationDeg") || 0) + objectData.rot;
     const objectScale = gdObjectScale(objectData);
-    objectScale.x *= pixelSheetScale;
-    objectScale.y *= pixelSheetScale;
+    const visualScale = Number(colorData?.visualScale);
+    const objectVisualScale = Number.isFinite(visualScale) && visualScale > 0 ? visualScale : 1;
+    objectScale.x *= pixelSheetScale * objectVisualScale;
+    objectScale.y *= pixelSheetScale * objectVisualScale;
     const objectWarp = gdObjectWarp(objectData);
     if (totalRotation !== 0 || objectScale.x !== 1 || objectScale.y !== 1 || objectWarp !== 0) {
       const placed = gdTransformLocalPoint(
@@ -2779,6 +2949,15 @@ window.LevelObject = class LevelObject {
     levelObj._eeObjectId = linkedObjectId;
     if (levelObj._raw) delete levelObj._raw._eeObjectId;
     const triggerBase = this._makeTriggerBase(levelObj, linkedObjectId);
+    if (Number(levelObj.id) === 1586) {
+      const colorChannel = levelObj.color1 || objectDef.default_base_color_channel || 0;
+      const raw = levelObj._raw || {};
+      const primaryHsv = String(raw[41] ?? "0") === "1" && raw[43] ? parseChannelHsv(raw[43]) : null;
+      this._spawnFireballParticleEffect(levelObj, linkedObjectId, colorChannel, colorChannel, {
+        primary: primaryHsv,
+        secondary: primaryHsv
+      });
+    }
 
     if (Number(levelObj.id) === 1935) {
       this._timeWarpTriggers.push({ ...triggerBase, x: levelObj.x * 2, y: levelObj.y * 2,
@@ -3160,8 +3339,8 @@ window.LevelObject = class LevelObject {
   if (invisibleBlockEntry) this._invisibleBlockEntries.push(invisibleBlockEntry);
   const secretCoinSlot = objectId === SECRET_COIN_OBJECT_ID ? this._secretCoinSlotCount++ : null;
   const userCoinSlot = objectId === USER_COIN_OBJECT_ID ? this._userCoinSlotCount++ : null;
-  const sawObjectIds = new Set([183, 184, 185, 186, 187, 188, 397, 398, 399, 678, 679, 680, 740, 741, 742, 1619, 1620, 1708, 1709, 1710, 1734, 1735, 1736, 85, 86, 87, 97, 137, 138, 139, 154, 155, 156, 180, 181, 182, 1019, 1020, 1021, 1058, 1059, 1060, 1061, 1752, 396, 395, 222, 223, 224, 997, 998, 999, 1000, 1055, 1056, 1057, 394, 375, 376, 377, 378, 677, 676, 675]);
-  const fastSawObjectIds = new Set([186, 187, 188, 89, 88, 98, 183, 185, 184, 397, 398, 399, 678, 679, 680, 740, 741, 742, 1619, 1620, 1705, 1706, 1707, 1708, 1709, 1710, 1734, 1735, 1736]);
+  const sawObjectIds = new Set([183, 184, 185, 186, 187, 188, 397, 398, 399, 678, 679, 680, 740, 741, 742, 1619, 1620, 1708, 1709, 1710, 1734, 1735, 1736, 85, 86, 87, 97, 137, 138, 139, 154, 155, 156, 180, 181, 182, 1019, 1020, 1021, 1058, 1059, 1060, 1061, 1752, 396, 395, 222, 223, 224, 997, 998, 999, 1000, 1055, 1056, 1057, 394, 375, 376, 377, 378, 1582, 1521, 1522, 1523, 1524, 677, 676, 675,]);
+  const fastSawObjectIds = new Set([186, 187, 188, 89, 88, 98, 183, 185, 184, 397, 398, 399, 678, 679, 680, 740, 741, 742, 1619, 1620, 1705, 1706, 1707, 1708, 1709, 1710, 1734, 1735, 1736, 677, 676, 675]);
   const isSawObjectId = sawObjectIds.has(objectId);
   const isFastSawObjectId = fastSawObjectIds.has(objectId);
 
@@ -3182,13 +3361,24 @@ window.LevelObject = class LevelObject {
     this.objectSprites[linkedObjectId].push(spr);
   };
 
-  const registerAnimatedSprite = (spr, visualDef) => {
+  const registerAnimatedSprite = (spr, visualDef, sharedAnimState) => {
     if (!spr || !visualDef?.animFrames?.length) return;
+    const animInterval = visualDef.animInterval || 100;
+    const animState = sharedAnimState || {
+      index: Math.floor(Math.random() * visualDef.animFrames.length),
+      lastSwap: (window._animTimer || 0) - Math.random() * animInterval
+    };
     spr._animFrames = visualDef.animFrames;
-    spr._animInterval = visualDef.animInterval || 100;
-    spr._animIdx = 0;
+    spr._animInterval = animInterval;
+    spr._animIdx = animState.index % visualDef.animFrames.length;
     spr._animScene = scene;
-    spr._lastAnimSwap = (window._animTimer || 0) - Math.random() * spr._animInterval;
+    spr._lastAnimSwap = animState.lastSwap;
+    const frameInfo = getAtlasFrame(scene, spr._animFrames[spr._animIdx]);
+    if (frameInfo) {
+      try {
+        spr.setTexture(frameInfo.atlas, frameInfo.frame);
+      } catch (e) {}
+    }
     window._animatedSprites.push(spr);
   };
 
@@ -3227,7 +3417,10 @@ window.LevelObject = class LevelObject {
 
     const col2 = levelObj.color2 || (objectDef.default_detail_color_channel !== undefined ? objectDef.default_detail_color_channel : -1);
     const hasDetailChannel = Number(objectDef.default_detail_color_channel) > 0 && Number(col2) > 0;
-    const isDetailChild = (childDef) => hasDetailChannel && childDef && childDef.black !== true && childDef.tint !== undefined && childDef.tint !== 0;
+    const isDetailChild = childDef => hasDetailChannel
+      && childDef
+      && childDef.black !== true
+      && (childDef.detailColor === true || (childDef.tint !== undefined && childDef.tint !== 0));
     const explicitCol1 = Number(levelObj.color1) > 0;
     const canColor = objectDef.can_color !== false || explicitCol1;
 
@@ -3312,6 +3505,13 @@ window.LevelObject = class LevelObject {
 
     const visualDef = isPortalFront ? { ...objectDef, _portalFront: true } : objectDef;
     const sprite = addImageToScene(scene, spriteWorldX, baseY, frameName);
+    const synchronizedAnimationStart = synchronizedAnimationStartObjectIds.has(objectId);
+    const sharedAnimState = objectDef?.animFrames?.length ? {
+      index: synchronizedAnimationStart ? 0 : Math.floor(Math.random() * objectDef.animFrames.length),
+      lastSwap: synchronizedAnimationStart
+        ? (window._animTimer || 0)
+        : (window._animTimer || 0) - Math.random() * (objectDef.animInterval || 100)
+    } : null;
 
     if (sprite) {
       this._applyVisualProps(scene, sprite, frameName, levelObj, objectDef);
@@ -3351,7 +3551,14 @@ window.LevelObject = class LevelObject {
         registerToGroups(sprite, sprite._eeWorldX, sprite._eeBaseY);
       }
 
-      registerAnimatedSprite(sprite, objectDef);
+      registerAnimatedSprite(sprite, objectDef, sharedAnimState);
+      if (objectId === 1583) {
+        const secondaryHsv = Number(col2) !== Number(col1) ? objHsv2 : objHsv1;
+        this._spawnFireballParticleEffect(levelObj, linkedObjectId, col2, col1, {
+          primary: objHsv1,
+          secondary: secondaryHsv
+        });
+      }
 
       if (objectDef && objectDef.type === padType) {
         if (this.objects && this.objects.length) {
@@ -3472,7 +3679,7 @@ window.LevelObject = class LevelObject {
       if (orbGlow) this._syncGlowColor(orbGlow, sprite);
     }
 
-    if (objectDef && (objectDef.type === solidType || objectDef.type === hazardType)) {
+    if (objectDef && objectDef.disableAutoOverlay !== true && (objectDef.type === solidType || objectDef.type === hazardType)) {
       const overlayFrame = frameName.replace("_001.png", "_2_001.png");
       const overlaySprite = getAtlasFrame(scene, overlayFrame) ? addImageToScene(scene, spriteWorldX, baseY, overlayFrame) : null;
 
@@ -3558,13 +3765,14 @@ window.LevelObject = class LevelObject {
           const childObjectData = { ...levelObj, rot: childrotated };
           const childVisualDef = {
             ...childDef,
+            visualScale: childDef.visualScale ?? objectDef.visualScale,
             can_color: (childDef.black === true || childDef.tint === 0)
               ? (childDef.can_color ?? objectDef.can_color)
               : childDef.can_color
           };
            this._applyVisualProps(scene, childSprite, childDef.frame, childObjectData, childVisualDef);
            childSprite._cantColor = childDef.Cant_Color === true;
-          registerAnimatedSprite(childSprite, childDef);
+          registerAnimatedSprite(childSprite, childDef, sharedAnimState);
           if (childDef.can_color === true) childSprite._canColor = true;
           
           const showguide = childDef.portalGuide ? (!window.isEditor && window.enablePortalGuide !== false) : true;
@@ -3782,7 +3990,7 @@ window.LevelObject = class LevelObject {
       emitCallback: particle => {
         if (isSpeedPortalParticle) {
           const angle = Math.random() * Math.PI * 2;
-          const speed = 12 + Math.random() * 30;
+          const speed = 18 + Math.random() * 45;
           particle.velocityX = Math.cos(angle) * speed;
           particle.velocityY = Math.sin(angle) * speed;
           return;
@@ -3791,7 +3999,7 @@ window.LevelObject = class LevelObject {
         const vy = -particle.y;
         const len = Math.sqrt(vx * vx + vy * vy) || 1;
         const lifeSeconds = particle.life / 1000;
-        const speed = (len - maxDistance) / (lifeSeconds || 0.3);
+        const speed = (len - maxDistance) / (lifeSeconds || 0.3) * 1.25;
         particle.velocityX = vx / len * speed;
         particle.velocityY = vy / len * speed;
       }
@@ -4043,7 +4251,7 @@ window.LevelObject = class LevelObject {
         }
         const _padEmitter = scene.add.particles(worldX + offsetX, b(worldY) + offsetY, "GJ_WebSheet", {
           frame: "square.png",
-          lifespan: { min: 250, max: 450 },
+          lifespan: { min: 350, max: 550 },
           speed: { min: 180, max: 220 },
           angle: { min: minAngle, max: maxAngle },
           x: rotDeg === 90 || rotDeg === 270 ? 0 : { min: -_padW / 2, max: _padW / 2 },
@@ -7765,6 +7973,17 @@ window.LevelObject = class LevelObject {
         _cs._animInterval = _cs._coinBaseAnimInterval || 100;
         if (_cs._coinWorldY !== undefined) {
           _cs.y = b(_cs._coinWorldY);
+        }
+        for (const visual of this.objectSprites?.[_cs._eeObjectId] || []) {
+          if (visual === _cs || !visual?.active) continue;
+          this._scene?.tweens?.killTweensOf(visual);
+          visual._coinPickupAnimating = false;
+          visual.setVisible(true);
+          visual.setAlpha(visual._eeOrigAlpha ?? 1);
+          visual._animInterval = visual._coinBaseAnimInterval || visual._animInterval || 100;
+          if (Number.isFinite(visual._coinPickupStartY)) {
+            visual.y = visual._coinPickupStartY;
+          }
         }
       }
     }

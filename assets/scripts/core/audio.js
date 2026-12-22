@@ -136,7 +136,11 @@ class AudioManager {
       this._pendingMusicLoadOffset = 0;
       this._pendingMusicFadeDuration = null;
 
-      if (!shouldPlay || !this._scene.cache.audio.exists(songKey)) return;
+      if (!shouldPlay) return;
+      if (!this._scene.cache.audio.exists(songKey)) {
+        console.warn("Official song audio was not available after loading", songKey, audioPath);
+        return;
+      }
 
       if (nextFadeDuration !== null && nextFadeDuration !== undefined) {
         this.fadeInMusic(nextFadeDuration);
@@ -285,6 +289,13 @@ class AudioManager {
     }
     const _songKey = window.currentlevel?.[0];
     if (!_songKey) {
+      this._pendingMusicLoadKey = null;
+      this._pendingMusicLoadOffset = 0;
+      this._pendingMusicFadeDuration = null;
+      this._pendingOnlineSongLoadKey = null;
+      this._pendingOnlineSongLoadOffset = 0;
+      this._pendingOnlineSongFadeDuration = null;
+      this._musicPlaying = false;
       this._setupAnalyser();
       return;
     }

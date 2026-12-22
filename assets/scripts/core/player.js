@@ -3163,7 +3163,7 @@ if (this.p.isFlying || this.p.isUfo) {
     this._addSpeedScaledEffectTween({
       targets: state,
       progress: 1,
-      duration: 400,
+      duration: 350,
       ease: "Quad.Out",
       onUpdate: () => {
         graphics.clear();
@@ -6023,33 +6023,37 @@ if (this.p.isFlying || this.p.isUfo) {
               }
             }
             this._orbpadHitEffect(gameObj);
-            try {
-              const _coinSpr = this._gameLayer._coinSprites.find(s => s && s.active && Math.abs(s._coinWorldX - gameObj.x) < 2 && Math.abs(s._coinWorldY - gameObj.y) < 2);
-              if (_coinSpr && _coinSpr.scene) {
-                const _startY = _coinSpr.y;
-                _coinSpr._coinPickupAnimating = true;
-                _coinSpr._animInterval = Math.max(20, (_coinSpr._coinBaseAnimInterval || 100) / 2);
+            const _coinSpr = this._gameLayer?._coinSprites?.find(s => s && s.active && Math.abs(s._coinWorldX - gameObj.x) < 2 && Math.abs(s._coinWorldY - gameObj.y) < 2);
+            if (_coinSpr?.scene) {
+              const _coinVisuals = this._gameLayer.objectSprites?.[_coinSpr._eeObjectId] || [_coinSpr];
+              for (const _coinVisual of _coinVisuals) {
+                if (!_coinVisual?.active || _coinVisual.scene !== _coinSpr.scene) continue;
+                const _startY = _coinVisual.y;
+                _coinVisual._coinPickupStartY = _startY;
+                _coinVisual._coinPickupAnimating = true;
+                _coinVisual._coinBaseAnimInterval ??= _coinVisual._animInterval || 100;
+                _coinVisual._animInterval = Math.max(20, _coinVisual._coinBaseAnimInterval / 2);
                 _coinSpr.scene.tweens.add({
-                  targets: _coinSpr,
+                  targets: _coinVisual,
                   y: _startY - 120,
                   duration: 180,
                   ease: 'Quad.Out',
                   onComplete: () => {
-                    if (!_coinSpr.scene) return;
-                    _coinSpr.scene.tweens.add({
-                      targets: _coinSpr,
+                    if (!_coinVisual.scene) return;
+                    _coinVisual.scene.tweens.add({
+                      targets: _coinVisual,
                       y: _startY + 600,
                       alpha: 0,
                       duration: 1200,
                       ease: 'Quad.In',
                       onComplete: () => {
-                        try { _coinSpr.setVisible(false); } catch(e) {}
+                        if (_coinVisual.scene) _coinVisual.setVisible(false);
                       }
                     });
                   }
                 });
               }
-            } catch(e) {}
+            }
           }
         } else if (_colType === hazardType) {
           if (window.noClip) {

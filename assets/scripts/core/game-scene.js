@@ -499,6 +499,18 @@ const ORB_PARTICLE_COLORS = {
   1751: 0xff00d2,
   3644: 0xff8c1a
 };
+
+function getOrbParticlePosition(particle, progress) {
+  const age = progress * particle.life;
+  const angle = particle._orbAngle - (Math.PI / 180) * age
+    * particle._orbRotationSpeed / 1000;
+  const radius = particle._orbStartRadius * (1 - progress);
+  return {
+    x: particle._orbOffsetX + Math.cos(angle) * radius,
+    y: particle._orbOffsetY + Math.sin(angle) * radius
+  };
+}
+
 class GameScene extends UIScene {
   constructor() {
     super({
@@ -539,8 +551,9 @@ class GameScene extends UIScene {
     this._state = new PlayerState();
     this._level = new window.LevelObject(this, this._cameraXRef);
     this._levelEditor = new window.LevelEditor(this);
-    this._orbGfx = null;
-    this._orbGfxTimer = 0;
+    this._orbParticleEmitters = new Map();
+    this.events.off("postupdate", this._syncOrbParticleEmitterPositions, this);
+    this.events.on("postupdate", this._syncOrbParticleEmitterPositions, this);
     this._player = new PlayerObject(this, this._state, this._level);
     this._player._activationKey = "main";
     window._gameScene = this;
@@ -982,8 +995,21 @@ class GameScene extends UIScene {
     };
     updateTimeScale(this._level.container);
     updateTimeScale(this._level.topContainer);
+    for (const tween of this._level._fireballParticleTweens ?? []) {
+      tween.timeScale = timeScale;
+    }
+    for (const emitter of this._orbParticleEmitters?.values() ?? []) {
+      emitter.timeScale = timeScale;
+    }
     if (this._glitterEmitter) {
       this._glitterEmitter.timeScale = timeScale;
+    }
+  }
+  _syncOrbParticleEmitterPositions() {
+    for (const [orbSprite, emitter] of this._orbParticleEmitters ?? []) {
+      if (!orbSprite?.active || !orbSprite.scene) continue;
+      const worldMatrix = orbSprite.getWorldTransformMatrix();
+      emitter.setPosition(worldMatrix.tx, worldMatrix.ty);
     }
   }
   _pauseGame() {
@@ -1474,7 +1500,6 @@ class GameScene extends UIScene {
     this._level.checkOnDeathTriggers?.(0);
     this._level.checkTouchTriggers?.(0);
     this._level.resetVisibility();
-    if (this._orbGfx) { this._orbGfx.clear(); }
     this._colorManager.reset();
 
     this._applyLevelStartOptions();
@@ -1740,7 +1765,6 @@ class GameScene extends UIScene {
     this._level.checkOnDeathTriggers?.(0);
     this._level.checkTouchTriggers?.(0);
     this._level.resetVisibility();
-    if (this._orbGfx) { this._orbGfx.clear(); }
     this._colorManager.reset();
     this._player.noclipStats.totalFrames = 0;
     this._player.noclipStats.deathFrames = 0;
@@ -2713,40 +2737,80 @@ class GameScene extends UIScene {
       }
     }
     this._level.updateAudioScale(this._audio.getMeteringValue(), this._cameraX, screenWidth);
-    if (!this._orbGfx) {
-      this._orbGfx = this.add.graphics().setDepth(54).setBlendMode(S);
-    }
-    this._orbParticleAngle = ((this._orbParticleAngle || 0) + deltaTime * 0.004) % (Math.PI * 2);
-    this._orbGfxTimer = (this._orbGfxTimer || 0) + deltaTime;
-    if (this._orbGfxTimer > 33) {
-      this._orbGfxTimer = 0;
-      this._orbGfx.clear();
-      if (window.enableParticles !== false && this._level && this._level._orbSprites && this._level.container) {
-        try {
-        let _drawn = 0;
-        const _orbTypeColorMap = ORB_PARTICLE_COLORS;
-        for (let _oSpr of this._level._orbSprites) {
-          if (_drawn >= 4) break;
-          if (!_oSpr || !_oSpr.visible || !_oSpr.active || !_oSpr.scene) continue;
-          const _sx = _oSpr.x + this._level.container.x;
-          const _sy = _oSpr.y + this._level.container.y;
-          if (_sx < -40 || _sx > screenWidth + 40 || _sy < -40 || _sy > screenHeight + 40) continue;
-          _drawn++;
-          const _orbTypeTint = _orbTypeColorMap[_oSpr._orbId];
-          for (let _pi = 0; _pi < 5; _pi++) {
-            const _orbitSpeed = 0.7 + (_pi % 3) * 0.35;
-            const _orbitR = 34 + (_pi * 5 % 17);
-            const _ang = this._orbParticleAngle * _orbitSpeed + (_pi * Math.PI * 2 / 5);
-            const _px = _sx + Math.cos(_ang) * _orbitR;
-            const _py = _sy + Math.sin(_ang) * (_orbitR * 0.85);
-            const _size = (window.orbParticleSize || 3.5) + (_pi % 3) * 1.0;
-            const _alpha = 0.5 + (_pi % 4) * 0.12;
-            this._orbGfx.fillStyle(_orbTypeTint, _alpha);
-            this._orbGfx.fillRect(_px - _size, _py - _size, _size * 2, _size * 2);
-          }
+    const activeOrbEmitters = new Set();
+    if (window.enableParticles !== false && this._level?._orbSprites && this._level.container) {
+      let drawn = 0;
+      for (const orbSprite of this._level._orbSprites) {
+        if (drawn >= 4) break;
+        if (!orbSprite?._orbId || orbSprite._eeIsGlowSprite || !orbSprite.visible || !orbSprite.active || !orbSprite.scene) continue;
+        const worldMatrix = orbSprite.getWorldTransformMatrix();
+        const x = worldMatrix.tx;
+        const y = worldMatrix.ty;
+        if (x < -40 || x > screenWidth + 40 || y < -40 || y > screenHeight + 40) continue;
+
+        const orbColor = ORB_PARTICLE_COLORS[orbSprite._orbId] ?? orbSprite.tintTopLeft ?? 0xffffff;
+        if (!Number.isFinite(orbSprite._orbParticleRotationSpeed)) {
+          orbSprite._orbParticleRotationSpeed = 360 * (30 + Math.random() * 60) / 100 * 1.1;
         }
-        } catch(e) {}
+        let emitter = this._orbParticleEmitters.get(orbSprite);
+        if (!emitter) {
+          emitter = this.add.particles(x, y, "GJ_WebSheet", {
+            frame: "square.png",
+            lifespan: { min: 200, max: 400 },
+            frequency: 12,
+            maxAliveParticles: 30,
+            tint: orbColor,
+            blendMode: Phaser.BlendModes.ADD,
+            emitting: true,
+            x: {
+              onUpdate: (particle, _key, progress) => getOrbParticlePosition(particle, progress).x
+            },
+            y: {
+              onUpdate: (particle, _key, progress) => getOrbParticlePosition(particle, progress).y
+            },
+            scaleX: {
+              onUpdate: (particle, _key, progress) => particle._orbStartScale * (1 - progress)
+            },
+            scaleY: {
+              onUpdate: (particle, _key, progress) => particle._orbStartScale * (1 - progress)
+            },
+            alpha: {
+              onUpdate: particle => particle._orbAlpha
+            },
+            emitZone: {
+              type: "random",
+              source: new Phaser.Geom.Rectangle(-6, -10, 12, 20)
+            },
+            emitCallback: particle => {
+              particle._orbAngle = Math.random() * Math.PI * 2;
+              particle._orbStartRadius = 44;
+              particle._orbStartScale = (3.5 + Math.random() * 3.5) / 8;
+              particle._orbAlpha = 0.2 + Math.random() * 0.95;
+              particle._orbRotationSpeed = orbSprite._orbParticleRotationSpeed;
+              particle._orbOffsetX = particle.x;
+              particle._orbOffsetY = particle.y;
+              const position = getOrbParticlePosition(particle, 0);
+              particle.x = position.x;
+              particle.y = position.y;
+              particle.scaleX = particle._orbStartScale;
+              particle.scaleY = particle._orbStartScale;
+              particle.alpha = particle._orbAlpha;
+            }
+          }).setDepth(54).setScrollFactor(0);
+          this._orbParticleEmitters.set(orbSprite, emitter);
+        }
+        emitter.setPosition(x, y);
+        emitter.setVisible(true);
+        activeOrbEmitters.add(orbSprite);
+        drawn++;
       }
+    }
+    for (const [orbSprite, emitter] of this._orbParticleEmitters) {
+      if (activeOrbEmitters.has(orbSprite)) continue;
+      emitter.stop();
+      emitter.killAll();
+      emitter.destroy();
+      this._orbParticleEmitters.delete(orbSprite);
     }
     let quantizedDelta = this._quantizeDelta(deltaTime);
     let subSteps = quantizedDelta > 0 ? Math.max(1, Math.round(quantizedDelta * 4)) : 0;

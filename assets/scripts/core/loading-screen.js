@@ -331,6 +331,21 @@ class BootScene extends Phaser.Scene {
       this.load.image("tab6", "assets/ui-graphics/sprites/tab6.png");
       this.load.image("tab7", "assets/ui-graphics/sprites/tab7.png");
       this.load.image("tab8", "assets/ui-graphics/sprites/tab8.png");
+      this.load.image("tab9", "assets/ui-graphics/sprites/tab9.png");
+      this.load.image("tab10", "assets/ui-graphics/sprites/tab10.png");
+      this.load.image("tab11", "assets/ui-graphics/sprites/tab11.png");
+      this.load.image("tab12", "assets/ui-graphics/sprites/tab12.png");
+      this.load.image("tab13", "assets/ui-graphics/sprites/tab13.png");
+      this.load.image("tab14", "assets/ui-graphics/sprites/tab14.png");
+      this.load.image("tab-a", "assets/ui-graphics/sprites/tab-a.png");
+      this.load.image("tab-b", "assets/ui-graphics/sprites/tab-b.png");
+      this.load.image("tab-c", "assets/ui-graphics/sprites/tab-c.png");
+      this.load.image("tab-d", "assets/ui-graphics/sprites/tab-d.png");
+      this.load.image("tab-a-off", "assets/ui-graphics/sprites/tab-a-off.png");
+      this.load.image("tab-b-off", "assets/ui-graphics/sprites/tab-b-off.png");
+      this.load.image("tab-c-off", "assets/ui-graphics/sprites/tab-c-off.png");
+      this.load.image("tab-d-off", "assets/ui-graphics/sprites/tab-d-off.png");
+      this.load.image("GJ_table_bottom_002", "assets/ui-graphics/sprites/GJ_table_bottom_002.png");
       this.load.image("GJ_moveBtn", "assets/ui-graphics/sprites/GJ_moveBtn.png");
       this.load.image("GJ_moveSBtn", "assets/ui-graphics/sprites/GJ_moveSBtn.png");
       this.load.image("slidergroove2", "assets/ui-graphics/sprites/slidergroove2.png");
@@ -362,11 +377,6 @@ class BootScene extends Phaser.Scene {
       this.load.audio("StayInsideMe", "assets/sound/music/StayInsideMe.mp3");
       this.load.audio("secretLoop", "assets/sound/music/secretLoop.mp3");
       this.load.audio("secretLoop2", "assets/sound/music/secretLoop02.mp3");
-
-      /*for (const lvlarray of window.allLevels) {
-        this.load.text(lvlarray[2], "assets/levels/" + lvlarray[2].split("_")[1] + ".txt");
-        this.load.audio(lvlarray[0], "assets/sound/music/" + (lvlarray[4] ? lvlarray[4] : lvlarray[1].replaceAll(" ", "")) + ".mp3");
-      }*/
 
       this.load.audio("explode_11", "assets/sound/sfx/explode_11.ogg");
       this.load.audio("endStart_02", "assets/sound/sfx/endStart_02.ogg");

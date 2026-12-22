@@ -289,7 +289,8 @@ this._menuFsBtn = this.add.image(33, 33, "GJ_WebSheet", _0x28fa5b ? "toggleFulls
         .setScrollFactor(0).setDepth(104).setInteractive();
       this._makeBouncyButton(treasureroom, 1, () => this._openSecretVault(), () => this._creatorMenuOpen && !this._secretVaultOverlayObjects && !this._secretVaultTransitioning);
       const vaultsecret = this.add.image(1095, 601, "GJ_GameSheet03", "secretDoorBtn_closed_001.png")
-        .setScrollFactor(0).setDepth(104).setScale(1);
+        .setScrollFactor(0).setDepth(104).setScale(1).setInteractive();;
+        this._makeTintClick(vaultsecret, 1, () => null )
       this._applyLockedGray(vaultsecret);
 
       const backBtn = this.add.image(50, 48, "GJ_GameSheet03", "GJ_arrow_03_001.png")
@@ -381,6 +382,16 @@ this._menuFsBtn = this.add.image(33, 33, "GJ_WebSheet", _0x28fa5b ? "toggleFulls
     this._searchOverlayObjects = [];
     this._playOverlay = null;
     this._playOverlayObjects = [];
+    const getOfficialSongEntry = songIndex => {
+      const levels = window.allLevels;
+      const index = Number(songIndex);
+      return Number.isInteger(index) && index >= 0 && levels?.[index] ? levels[index] : null;
+    };
+    const getOfficialSongTitle = songIndex => getOfficialSongEntry(songIndex)?.[1] || "Unknown";
+    const getOfficialSongArtist = songIndex => {
+      const artist = getOfficialSongEntry(songIndex)?.[3];
+      return Array.isArray(artist) ? artist[1] || "Unknown" : artist || "Unknown";
+    };
     this._saveOnlineLevelToSavedList = (lvl) => {
       if (!lvl || !lvl.id) return;
       try {
@@ -396,7 +407,9 @@ this._menuFsBtn = this.add.image(33, 33, "GJ_WebSheet", _0x28fa5b ? "toggleFulls
             author: lvl.author || "Unknown",
             customSongID: lvl.customSongID || null,
             officialSong: lvl.officialSong || 0,
-            songName: lvl.songName || "Unknown",
+            songName: lvl.customSongID && String(lvl.customSongID) !== "0"
+              ? lvl.songName || `Song #${lvl.customSongID}`
+              : getOfficialSongTitle(lvl.officialSong),
             difficulty: lvl.difficulty || 0,
             downloads: lvl.downloads || 0,
             likes: lvl.likes || 0,
@@ -701,18 +714,20 @@ this._menuFsBtn = this.add.image(33, 33, "GJ_WebSheet", _0x28fa5b ? "toggleFulls
         .setScrollFactor(0).setDepth(503).setOrigin(0.5);
       this._playOverlayObjects.push(songBox);
 
-      const songNameText = this.add.bitmapText(centerX - songBoxW / 2 + 20, songBoxY - 60, "bigFont", lvl.songName || "Unknown", 50)
+      const hasCustomSong = !!lvl.customSongID && String(lvl.customSongID) !== "0";
+      const songTitle = hasCustomSong ? (lvl.songName || `Song #${lvl.customSongID}`) : getOfficialSongTitle(lvl.officialSong);
+      const songNameText = this.add.bitmapText(centerX - songBoxW / 2 + 20, songBoxY - 60, "bigFont", songTitle, 50)
         .setScrollFactor(0).setDepth(504).setOrigin(0, 0.5)
       this._fitBitmapText(songNameText, songBoxW - 100);
       this._playOverlayObjects.push(songNameText);
-      let songAuthor = "Unknown";
+      let songAuthor = hasCustomSong ? "Unknown" : getOfficialSongArtist(lvl.officialSong);
 
       const songAuthorText = this.add.bitmapText(centerX - songBoxW / 2 + 20, songBoxY - 15, "goldFont", "By: " + songAuthor, 36)
         .setScrollFactor(0).setDepth(504).setOrigin(0, 0.5)
       this._fitBitmapText(songAuthorText, songBoxW - 100);
       this._playOverlayObjects.push(songAuthorText);
 
-      if (lvl.customSongID && lvl.customSongID !== "0") {
+      if (hasCustomSong) {
         const downloadBtnX = centerX + songBoxW / 2 - 50;
         const downloadBtnY = songBoxY + 40;
         const downloadBtn = this.add.image(downloadBtnX, downloadBtnY, "GJ_GameSheet03", "GJ_downloadBtn_001.png").setScrollFactor(0).setDepth(504).setInteractive();
@@ -867,8 +882,9 @@ this._menuFsBtn = this.add.image(33, 33, "GJ_WebSheet", _0x28fa5b ? "toggleFulls
         window._onlineSongBuffer = null;
         window._onlineSongKey = null;
 
-        let songKey = (window.allLevels && window.allLevels[officialSong]) ? window.allLevels[officialSong][0] : `ng_song_${customSongID}`;
-        let songArtist = "Unknown";
+        const officialSongEntry = getOfficialSongEntry(officialSong);
+        let songKey = isCustomSong ? `ng_song_${customSongID}` : (officialSongEntry?.[0] || null);
+        let songArtist = isCustomSong ? "Unknown" : getOfficialSongArtist(officialSong);
 
         if (isCustomSong) {
           songKey = `ng_song_${customSongID}`;
@@ -882,9 +898,9 @@ this._menuFsBtn = this.add.image(33, 33, "GJ_WebSheet", _0x28fa5b ? "toggleFulls
               window._onlineSongKey = songKey;
             }
           } catch(_e) {}
-        } else if (window.allLevels && window.allLevels[officialSong]) {
-          songArtist = window.allLevels[officialSong][3] || "Unknown";
-          songKey = window.allLevels[officialSong][0];
+        } else if (officialSongEntry) {
+          songKey = officialSongEntry[0];
+          songArtist = getOfficialSongArtist(officialSong);
         }
 
         window.currentlevel = [songKey, window._onlineLevelName, window._onlineLevelId, ["Online", songArtist]];
@@ -954,8 +970,9 @@ this._menuFsBtn = this.add.image(33, 33, "GJ_WebSheet", _0x28fa5b ? "toggleFulls
         window._onlineSongBuffer = null;
         window._onlineSongKey = null;
 
-        let songKey = (window.allLevels && window.allLevels[officialSong]) ? window.allLevels[officialSong][0] : `ng_song_${customSongID}`;
-        let songArtist = "Unknown";
+        const officialSongEntry = getOfficialSongEntry(officialSong);
+        let songKey = isCustomSong ? `ng_song_${customSongID}` : (officialSongEntry?.[0] || null);
+        let songArtist = isCustomSong ? "Unknown" : getOfficialSongArtist(officialSong);
         let songTitle = null;
 
         if (isCustomSong) {
@@ -985,8 +1002,9 @@ this._menuFsBtn = this.add.image(33, 33, "GJ_WebSheet", _0x28fa5b ? "toggleFulls
           } catch (err) {
             console.warn("Failed to load custom song for online level", err);
           }
-        } else if (window.allLevels && window.allLevels[officialSong]) {
-          songArtist = window.allLevels[officialSong][3] || "Unknown";
+        } else if (officialSongEntry) {
+          songKey = officialSongEntry[0];
+          songArtist = getOfficialSongArtist(officialSong);
         }
         window.currentlevel = [songKey, window._onlineLevelName, window._onlineLevelId, ["Online", songArtist]];
         this.game.registry.set("autoStartGame", true);
@@ -1031,7 +1049,7 @@ this._menuFsBtn = this.add.image(33, 33, "GJ_WebSheet", _0x28fa5b ? "toggleFulls
           songName = lvl.songName || `NG#${customSongID}`;
         } else {
           songId = -officialSong - 1;
-          try { songName = window.allLevels[officialSong][1]; } catch (e) { songName = lvl.songName || "Unknown"; }
+          songName = window.allLevels?.[officialSong]?.[1] || "Unknown";
         }
 
         const rawLevels = localStorage.getItem("created_levels");
@@ -1093,6 +1111,22 @@ this._menuFsBtn = this.add.image(33, 33, "GJ_WebSheet", _0x28fa5b ? "toggleFulls
 
         const rawData = localStorage.getItem("created_levels");
         const createdLevels = rawData ? JSON.parse(rawData) : [];
+        let normalizedCreatedSongs = false;
+        for (const level of createdLevels) {
+            if (!level || Number(level.songId) >= 0) continue;
+            const songIndex = Math.abs(Number(level.songId)) - 1;
+            const songEntry = window.allLevels?.[songIndex];
+            if (!songEntry) {
+                level.song = "Unknown";
+                normalizedCreatedSongs = true;
+            } else if (level.song !== songEntry[1]) {
+                level.song = songEntry[1];
+                normalizedCreatedSongs = true;
+            }
+        }
+        if (normalizedCreatedSongs) {
+            localStorage.setItem("created_levels", JSON.stringify(createdLevels));
+        }
 
         createdLevels.sort((a, b) => {
             const idA = parseInt(a.createdId.replace("local_", "")) || 0;
@@ -1387,18 +1421,16 @@ this._menuFsBtn = this.add.image(33, 33, "GJ_WebSheet", _0x28fa5b ? "toggleFulls
 
                     if (!extracted.data) throw new Error("No level string found.");
 
-                    let finalSongName = "Stereo Madness";
-                    let finalSongId = -1;
+                    let finalSongName = "Unknown";
+                    let finalSongId = -extracted.officialSongId - 1;
 
                     if (extracted.customSongId > 0) {
                         finalSongId = extracted.customSongId;
                         finalSongName = `NG#${extracted.customSongId}`;
                     } else {
-                        finalSongId = -extracted.officialSongId -1;
-                        try {
-                            finalSongName = window.allLevels[extracted.officialSongId][1];
-                        } catch(e) {
-                            finalSongName = "Unknown";
+                        const songEntry = window.allLevels?.[extracted.officialSongId];
+                        if (songEntry) {
+                            finalSongName = songEntry[1];
                         }
                     }
 
@@ -1468,7 +1500,7 @@ this._menuFsBtn = this.add.image(33, 33, "GJ_WebSheet", _0x28fa5b ? "toggleFulls
     this._exportGMD = (level) => {
         const encodedDesc = btoa(unescape(encodeURIComponent(level.description || "")));
         const authorName = "Web Dashers";
-        const officialSong = level.songId < 0 ? Math.abs(level.songId) : 0;
+        const officialSong = level.songId < 0 ? Math.abs(Number(level.songId)) - 1 : 0;
         const customSong = level.songId > 0 ? level.songId : 0;
         const rawLevelData = this._decodeWebLevelStringForGMD(level.levelString);
         const safeName = this._escapeXml(level.levelName || "Unnamed");
@@ -1773,8 +1805,12 @@ this._menuFsBtn = this.add.image(33, 33, "GJ_WebSheet", _0x28fa5b ? "toggleFulls
             ["Local", "SongAuthor"]
         ];
         if (level.songId < 0){
-          window.currentlevel[0] = window.allLevels[Math.abs(level.songId) - 1][0];
-          window.currentlevel[3] = ["Local", window.allLevels[Math.abs(level.songId) - 1][3]]
+          const songIndex = Math.abs(Number(level.songId)) - 1;
+          const songEntry = window.allLevels?.[songIndex];
+          if (!songEntry) level.song = "Unknown";
+          window.currentlevel[0] = songEntry?.[0] || null;
+          const artist = Array.isArray(songEntry?.[3]) ? songEntry[3][1] : songEntry?.[3];
+          window.currentlevel[3] = ["Local", artist || "Unknown"];
         } else {
           const songId = level.songId;
           const songKey = `ng_song_${songId}`;
@@ -2403,7 +2439,7 @@ this._menuFsBtn = this.add.image(33, 33, "GJ_WebSheet", _0x28fa5b ? "toggleFulls
         let authorName = "Unknown";
         let songNameForCell = levelData.isCustomSong
           ? ("Song #" + levelData.customSongID)
-          : (window.allLevels && window.allLevels[levelData.officialSong] ? window.allLevels[levelData.officialSong][1] : "Unknown");
+          : (window.allLevels?.[levelData.officialSong]?.[1] || "Unknown");
         try {
           const infoRes = await fetch(`https://gdbrowser.com/api/level/${levelData.id}`);
           if (infoRes.ok) {
@@ -4044,6 +4080,10 @@ this._menuFsBtn = this.add.image(33, 33, "GJ_WebSheet", _0x28fa5b ? "toggleFulls
       this._hideSongsPopup();
       return true;
     }
+    if (this._simpleInfoMenu) {
+      this._closeSimpleInfoMenu();
+      return true;
+    }
     if (this._demonFilterPopup) {
       this._closeDemonFilterPopup();
       return true;
@@ -4305,7 +4345,7 @@ this._menuFsBtn = this.add.image(33, 33, "GJ_WebSheet", _0x28fa5b ? "toggleFulls
  const arrowR = this.add.image(sw - 55, cy - 15, "GJ_GameSheet03", "navArrowBtn_001.png").setScrollFactor(0).setDepth(154).setScale(1.1).setFlipX(false).setInteractive();
  const allLevels = window.allLevels || [];
  const _hiddenLevels = ["level_22", "level_67"];
- const visibleLevels = allLevels.filter(level => !(level && _hiddenLevels.includes(level[2])));
+ const visibleLevels = allLevels.filter(level => level && level[5] !== false && !_hiddenLevels.includes(level[2]));
  const pageCount = visibleLevels.length + 1;
  let currentPageIndex = visibleLevels.findIndex(l => l[2] === window.currentlevel[2]);
  if (currentPageIndex < 0) currentPageIndex = 0;
@@ -6146,7 +6186,7 @@ this._menuFsBtn = this.add.image(33, 33, "GJ_WebSheet", _0x28fa5b ? "toggleFulls
       this._reqpopup = null;
     }
     }
-  _showcontactpopup() {
+  _showContactPopup() {
     if (this._reqpopup) {
       return;
     }
@@ -6745,6 +6785,13 @@ this._menuFsBtn = this.add.image(33, 33, "GJ_WebSheet", _0x28fa5b ? "toggleFulls
     this._newsPopup.add(titleText);
     this._newsPages = [
       {
+        date: "December ??th, 2026",
+        title: "the ''update'' update - V2.12",
+        notes: [
+          "update"
+        ]
+      },
+      {
         date: "December 10th, 2026",
         title: "Teeny tiny changes... - V2.11",
         notes: [
@@ -7045,7 +7092,7 @@ this._menuFsBtn = this.add.image(33, 33, "GJ_WebSheet", _0x28fa5b ? "toggleFulls
     };
     const officialSongName = (m) => {
       const o = parseInt(m["12"]) || 0;
-      return (window.allLevels && window.allLevels[o]) ? window.allLevels[o][1] : "Unknown";
+      return window.allLevels?.[o]?.[1] || "Unknown";
     };
 
     let lvl = null;
@@ -7675,6 +7722,49 @@ this._menuFsBtn = this.add.image(33, 33, "GJ_WebSheet", _0x28fa5b ? "toggleFulls
     const _0x960250 = _0x46ea45 * (_0x37180a - 1) / 2;
     const _0x3f88a1 = _0x43b461 * (_0x37180a - 1) / 2;
     _0x122213.input.hitArea.setTo(-_0x960250, -_0x3f88a1, _0x46ea45 + _0x960250 * 2, _0x43b461 + _0x3f88a1 * 2);
+  }
+  _makeTintClick(button, _baseScale, callback, condition = null) {
+    let pressed = false;
+    let originalTint = null;
+    const getTintState = () => ({
+      colors: [
+        button.tintTopLeft ?? 0xffffff,
+        button.tintTopRight ?? 0xffffff,
+        button.tintBottomLeft ?? 0xffffff,
+        button.tintBottomRight ?? 0xffffff
+      ],
+      tintFill: button.tintFill === true
+    });
+    const setTintState = ({ colors, tintFill }) => {
+      const setTint = tintFill ? button.setTintFill : button.setTint;
+      setTint.call(button, ...colors);
+    };
+    const darken = color => {
+      const red = Math.round(((color >> 16) & 0xff) * 0.8);
+      const green = Math.round(((color >> 8) & 0xff) * 0.8);
+      const blue = Math.round((color & 0xff) * 0.8);
+      return (red << 16) | (green << 8) | blue;
+    };
+    button.on("pointerdown", () => {
+      if (condition && !condition()) return;
+      pressed = true;
+      originalTint = getTintState();
+      setTintState({
+        ...originalTint,
+        colors: originalTint.colors.map(darken)
+      });
+    });
+    const release = (activate) => {
+      if (!pressed) return;
+      pressed = false;
+      setTintState(originalTint);
+      originalTint = null;
+      if (activate) callback?.();
+    };
+    button.on("pointerout", () => release(false));
+    button.on("pointerup", () => release(true));
+    button.on("pointerupoutside", () => release(false));
+    return button;
   }
   _makeBouncyButton(textureX, _0x57b645, _0x2f13d0, _0xda0c21) {
     textureX._bouncyBaseScale = _0x57b645;
@@ -8386,13 +8476,13 @@ this._menuFsBtn = this.add.image(33, 33, "GJ_WebSheet", _0x28fa5b ? "toggleFulls
     };
 
     _makesupportButton(containerX - _helpbtnw - _helpBtnGap / 2, "Links", () => {
-      this._showwippopup();
+      this._openLinksMenuAfterSupportCloses();
     });
     _makesupportButton(containerX, "Contact", () => {
-      this._showcontactpopup();
+      this._showContactPopup();
     });
     _makesupportButton(containerX + _helpbtnw + _helpBtnGap / 2, "Notes", () => {
-      this._showwippopup();
+      this._openNotesInfoMenuAfterSupportCloses();
     });
 
     const ldmX = _0x2a115c + 160;
@@ -8427,7 +8517,10 @@ this._menuFsBtn = this.add.image(33, 33, "GJ_WebSheet", _0x28fa5b ? "toggleFulls
     this._makeCompositeBouncyButton(reqbtn, [reqbtn, reqLbl], 0.8, () => this._showReqpopup());
 
     const closeBtn = this.add.image(containerX - 535, 30, "GJ_GameSheet03", "GJ_arrow_03_001.png").setInteractive();
+    const ldmCustomBtn = this.add.image(ldmX + ldmTextOffset + 245, ldmY, "GJ_GameSheet03", "GJ_plus2Btn_001.png").setInteractive().setScale(0.85);
     this._helplayer.add(closeBtn);
+    this._helplayer.add(ldmCustomBtn);
+    this._makeBouncyButton(ldmCustomBtn, 0.85, () => this._openLdmMenu());
     this._makeBouncyButton(closeBtn, 1, () => this._hideHelpPopup());
   }
     _buildsongspopup() {
@@ -8631,6 +8724,151 @@ this._menuFsBtn = this.add.image(33, 33, "GJ_WebSheet", _0x28fa5b ? "toggleFulls
  onComplete: close
  });
  }
+  _openNotesInfoMenuAfterSupportCloses() {
+    this._openSimpleInfoMenuAfterSupportCloses("Notes & Info", "songs");
+  }
+  _openLinksMenuAfterSupportCloses() {
+    this._openSimpleInfoMenuAfterSupportCloses("Links", "support");
+  }
+  _openSimpleInfoMenuAfterSupportCloses(title, style) {
+    if (this._simpleInfoMenu || this._simpleInfoTransitionPending) return;
+    if (this._helpclose) return;
+    if (!this._helplayer) {
+      this._openSimpleInfoMenu(title, style);
+      return;
+    }
+
+    this._simpleInfoTransitionPending = true;
+    this._hideHelpPopup(() => {
+      this.time.delayedCall(150, () => {
+        this._simpleInfoTransitionPending = false;
+        this._openSimpleInfoMenu(title, style);
+      });
+    });
+  }
+  _openSimpleInfoMenu(title, style) {
+    if (this._simpleInfoMenu) return;
+
+    const centerX = screenWidth / 2;
+    const panelWidth = 712;
+    const panelHeight = 460;
+    const panelLeft = centerX - panelWidth / 2;
+    const layer = this.add.container(0, -640).setScrollFactor(0).setDepth(301);
+    const overlay = this.add.rectangle(centerX, screenHeight / 2, screenWidth, screenHeight, 0, 0)
+      .setScrollFactor(0)
+      .setDepth(300)
+      .setInteractive();
+
+    const menuState = { layer, overlay, closing: false };
+    this._simpleInfoMenu = menuState;
+    if (this._pauseBtn) {
+      this.tweens.add({ targets: this._pauseBtn, alpha: 0, duration: 300 });
+    }
+    layer.add(this.add.rectangle(
+      centerX,
+      310,
+      panelWidth,
+      panelHeight,
+      style === "songs" ? 0xc2723e : 0x000000,
+      style === "songs" ? 1 : 180 / 255
+    ));
+
+    const tabNames = style === "songs" ? ["a", "b", "c", "d"] : [];
+    const tabSpacing = 168;
+    const tabImages = tabNames.map((name, index) => this.add.image(
+      centerX + (index - 1.5) * tabSpacing,
+      511,
+      `tab-${name}${index === 0 ? "" : "-off"}`
+    ).setInteractive());
+    tabImages.slice(1).forEach(tab => layer.add(tab));
+
+    const sideFrame = this.textures.getFrame("GJ_WebSheet", "GJ_table_side_001.png");
+    const sideScaleY = sideFrame ? panelHeight / sideFrame.height : 1;
+    const top = this.add.image(centerX, 70, "GJ_WebSheet", "GJ_table_top_001.png");
+    const bottomPiece = this.add.image(centerX, 560, "GJ_table_bottom_002");
+    layer.add([
+      this.add.image(panelLeft - 40, 80, "GJ_WebSheet", "GJ_table_side_001.png")
+        .setOrigin(0, 0)
+        .setScale(1, sideScaleY),
+      this.add.image(panelLeft + panelWidth + 40, 80, "GJ_WebSheet", "GJ_table_side_001.png")
+        .setOrigin(1, 0)
+        .setFlipX(true)
+        .setScale(1, sideScaleY),
+      top,
+      bottomPiece,
+      this.add.image(centerX - 312, top.y - 35, "GJ_WebSheet", "chain_01_001.png").setOrigin(0.5, 1),
+      this.add.image(centerX + 312, top.y - 35, "GJ_WebSheet", "chain_01_001.png").setOrigin(0.5, 1),
+      this.add.bitmapText(centerX, 65, "bigFont", title, 55).setOrigin(0.5, 0.5)
+    ]);
+    if (tabImages.length) {
+      layer.add(tabImages[0]);
+      const selectTab = selectedIndex => {
+        tabImages.forEach((image, tabIndex) => {
+          image.setTexture(`tab-${tabNames[tabIndex]}${tabIndex === selectedIndex ? "" : "-off"}`);
+          if (tabIndex === selectedIndex) {
+            image.disableInteractive();
+            layer.moveAbove(image, bottomPiece);
+          } else {
+            image.setInteractive();
+            layer.moveBelow(image, bottomPiece);
+          }
+        });
+      };
+      tabImages.forEach((tab, index) => {
+        this._makeTintClick(tab, 1, () => selectTab(index));
+      });
+      selectTab(0);
+    }
+
+    const closeButton = this.add.image(centerX - 535, 30, "GJ_GameSheet03", "GJ_arrow_03_001.png").setInteractive();
+    layer.add(closeButton);
+    this._makeBouncyButton(closeButton, 1, () => this._closeSimpleInfoMenu());
+
+    const progress = { p: 0 };
+    this.tweens.add({
+      targets: overlay,
+      alpha: style === "songs" ? 100 / 255 : 180 / 255,
+      duration: 250,
+      ease: "Linear"
+    });
+    this.tweens.add({
+      targets: progress,
+      p: 1,
+      duration: 450,
+      ease: "Quad.Out",
+      onUpdate: () => {
+        if (this._simpleInfoMenu === menuState) layer.y = progress.p * 650 - 640;
+      }
+    });
+  }
+  _closeSimpleInfoMenu() {
+    const menuState = this._simpleInfoMenu;
+    if (!menuState || menuState.closing) return;
+    menuState.closing = true;
+
+    this.tweens.add({
+      targets: menuState.overlay,
+      alpha: 0,
+      duration: 250,
+      ease: "Linear"
+    });
+    const progress = { p: 1 };
+    this.tweens.add({
+      targets: progress,
+      p: 0,
+      duration: 450,
+      ease: "Quad.In",
+      onUpdate: () => {
+        if (this._simpleInfoMenu === menuState) menuState.layer.y = progress.p * 650 - 640;
+      },
+      onComplete: () => {
+        menuState.overlay.destroy();
+        menuState.layer.destroy();
+        if (this._simpleInfoMenu === menuState) this._simpleInfoMenu = null;
+        this.time.delayedCall(150, () => this._buildhelppopup());
+      }
+    });
+  }
         _redirectRate() {
 window.open("https://github.com/web-dashers/web-dashers.github.io", "_blank"); }
   _closeStartPosPopup() {
@@ -10242,7 +10480,7 @@ window.open("https://github.com/web-dashers/web-dashers.github.io", "_blank"); }
       onComplete: close
     });
   }
-  _hideHelpPopup() {
+  _hideHelpPopup(onComplete = null) {
     if (!this._helplayer || this._helpclose) {
       return;
     }
@@ -10265,6 +10503,7 @@ window.open("https://github.com/web-dashers/web-dashers.github.io", "_blank"); }
           duration: 300
         });
       }
+      onComplete?.();
     };
     this.tweens.add({
       targets: this._helpoverlay,
